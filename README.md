@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-- UI (dev): [http://127.0.0.1:5173](http://127.0.0.1:5173) — Vite proxies `/api` and `/data` to the API port from `.env` (default `3001`).
+- UI (dev): [http://127.0.0.1:5173](http://127.0.0.1:5173) — Vite proxies `/api` and `/data` to the API port from `.env` (default `3001`). The dev server listens on all interfaces (`host: true`), so on another phone or PC on the same Wi‑Fi use **`http://<this-computer’s-LAN-IP>:5173`** (e.g. `http://192.168.1.42:5173`). Find the IP on macOS with `ipconfig getifaddr en0` (Wi‑Fi) or in System Settings → Network.
 
 Production on the Pi (from `backend/`):
 

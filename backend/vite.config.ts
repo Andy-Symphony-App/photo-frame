@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
     },
     server: {
+      host: true,
       port: 5173,
       proxy: {
         '/api': { target: apiTarget, changeOrigin: true },
