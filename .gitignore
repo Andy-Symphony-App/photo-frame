@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+*.log
+.env
+.env.local
+backend/.env
+backend/settings.json
+
+# Keep folder but ignore uploaded photos (remove next line if you want images in git)
+data/*
+!data/.gitkeep

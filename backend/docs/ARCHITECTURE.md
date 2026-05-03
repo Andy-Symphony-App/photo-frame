@@ -1,0 +1,39 @@
+# Jones Family Photo Frame — backend architecture
+
+## Layout
+
+- **`../data/`** (repository root): image library. Any normal image extension listed in `src/server/imageExtensions.ts` is picked up. You can add files on disk or use **POST `/api/upload`** from the Vue app.
+- **`settings.json`** (next to this `package.json`): slideshow timing and transition preferences. Created automatically when you save from the Settings page or **PUT `/api/settings`**.
+
+## Processes
+
+- **Development:** `npm run dev` runs the Express API (default port **3001**, or `PHOTO_FRAME_PORT` from `backend/.env`) and Vite on **5173**. Vite reads the same `.env` and proxies `/api` and `/data` to that port.
+- **Production:** `npm run build` builds the Vue client into `dist/client` and compiles the API to `dist/`. `npm start` runs `node dist/server/index.js`, which loads `backend/.env` if present, then serves APIs, static files under `/data`, and the built SPA.
+
+Always run dev and production Node commands with **`backend/` as the current working directory** so `.env`, `settings.json`, and relative paths resolve as expected.
+
+Copy **`backend/.env.example`** to **`backend/.env`** on your Mac or Raspberry Pi and tune values there.
+
+## Environment variables
+
+| Variable | Purpose |
+|----------|---------|
+| `PHOTO_FRAME_DATA_DIR` | Image directory. Absolute path, or relative to **`backend/`** (e.g. `./data` → `backend/data`). If unset, defaults to `<repo>/data` (parent of `backend/`). |
+| `PHOTO_FRAME_DATA` | Legacy alias for a data path; used only if `PHOTO_FRAME_DATA_DIR` is unset. Same absolute/relative rules as above. |
+| `PHOTO_FRAME_HOST` | HTTP bind address (e.g. `0.0.0.0` on a Pi so the LAN can connect). If unset, Node’s default applies (typically reachable on localhost during dev). |
+| `PHOTO_FRAME_PORT` | API listen port (default: `3001`). |
+| `PHOTO_FRAME_CLIENT_DIR` | Override path to built client static files (default: `dist/client` under `backend/`). |
+
+## API summary
+
+- `GET /api/health` — liveness.
+- `GET /api/images` — JSON list of `{ filename, url }` for slideshow and library. Order is **random on every request** (Fisher–Yates shuffle) so the grid and slideshow see a fresh order each load.
+- `DELETE /api/images/:filename` — Remove one file from the data directory (`filename` is URL-encoded). Responds **204** on success, **404** if the file is not there, **400** for invalid or non-image names.
+- `POST /api/upload` — multipart field **`file`**; saves into the data directory using the original filename (sanitized).
+- `GET /api/settings` / `PUT /api/settings` — JSON body matches `FrameSettings` in `src/lib/frameSettings.ts`.
+
+## Vue routes
+
+- `/` — library grid and upload.
+- `/settings` — transition style, transition duration, photo interval.
+- `/slideshow` — fullscreen sequence for the Raspberry Pi browser (no app chrome).
