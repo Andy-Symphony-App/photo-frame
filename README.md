@@ -1,6 +1,6 @@
 # photo-frame
 
-Vue 3 + Express photo library and fullscreen slideshow for a **Raspberry Pi** (or any machine): manage images in a local folder, tune transitions from the browser, and run `/slideshow` in kiosk mode.
+A simple photo frame app built with **Vue 3** and **Express**, designed for a **Raspberry Pi** (or any machine): manage images in a local folder, tune transitions from the browser, and run `/slideshow` in kiosk mode.
 
 Repository: [github.com/Andy-Symphony-App/photo-frame](https://github.com/Andy-Symphony-App/photo-frame)
 
