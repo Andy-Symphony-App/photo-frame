@@ -76,10 +76,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="slideshow-root fixed inset-0 z-50 flex items-center justify-center bg-black" :style="transitionVars">
-    <div v-if="loading" class="text-slate-400">Starting slideshow…</div>
-    <div v-else-if="loadError" class="max-w-md px-6 text-center text-red-400">{{ loadError }}</div>
-    <div v-else-if="!current" class="text-slate-500">No photos to show. Add images to the data folder.</div>
+  <div class="slideshow-root fixed inset-0 z-50 flex items-center justify-center bg-stone-950" :style="transitionVars">
+    <div v-if="loading" class="text-lg text-stone-400">Starting your slideshow…</div>
+    <div v-else-if="loadError" class="max-w-md rounded-2xl bg-rose-950/40 px-6 py-4 text-center text-lg text-rose-100 ring-1 ring-rose-800/50">
+      {{ loadError }}
+    </div>
+    <div v-else-if="!current" class="max-w-md px-6 text-center text-lg text-stone-400">
+      No photos yet. Add some to your library, then come back here.
+    </div>
     <div v-else class="relative h-full w-full">
       <Transition :name="transitionName" mode="out-in">
         <img

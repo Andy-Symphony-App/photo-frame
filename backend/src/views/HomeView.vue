@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, useTemplateRef } from 'vue'
+import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import type { ListedImage } from '../api'
 import { deleteImage, fetchImages, uploadImage } from '../api'
 
@@ -11,6 +11,15 @@ const uploadMessage = ref<string | null>(null)
 const dropActive = ref(false)
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 const deleting = ref<string | null>(null)
+const removeCandidate = ref<ListedImage | null>(null)
+const removeInProgress = ref(false)
+const removeDialogPanel = useTemplateRef<HTMLElement>('removeDialogPanel')
+
+watch(removeCandidate, async (img) => {
+  if (!img) return
+  await nextTick()
+  removeDialogPanel.value?.focus()
+})
 
 function isLikelyImageFile(file: File): boolean {
   if (file.type.startsWith('image/')) return true
@@ -103,57 +112,105 @@ function openFilePicker() {
   fileInput.value?.click()
 }
 
-async function confirmDelete(img: ListedImage) {
-  const ok = window.confirm(`Delete “${img.filename}” from the library? This cannot be undone.`)
-  if (!ok) return
+function askRemove(img: ListedImage) {
+  if (uploading.value || removeInProgress.value) return
+  removeCandidate.value = img
+}
+
+function cancelRemove() {
+  if (removeInProgress.value) return
+  removeCandidate.value = null
+}
+
+async function executeRemove() {
+  const img = removeCandidate.value
+  if (!img || removeInProgress.value) return
+  removeInProgress.value = true
   deleting.value = img.filename
   uploadMessage.value = null
   try {
     await deleteImage(img.filename)
-    uploadMessage.value = 'Photo deleted.'
+    removeCandidate.value = null
+    uploadMessage.value = 'Photo removed.'
     await load()
   } catch (e) {
-    uploadMessage.value = e instanceof Error ? e.message : 'Delete failed'
+    removeCandidate.value = null
+    uploadMessage.value = e instanceof Error ? e.message : 'Could not remove photo'
   } finally {
+    removeInProgress.value = false
     deleting.value = null
   }
 }
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-semibold text-white">Photo library</h1>
-        <p class="mt-1 text-sm text-slate-400">
-          Every image in <code class="text-sky-300/90">data/</code> appears here and in the slideshow (random order each time you load). Add files on disk, drop them below, or use the button. You can remove photos with Delete on each card.
-        </p>
-      </div>
-      <div class="flex flex-col items-end gap-2">
-        <label
-          class="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 ring-1 ring-slate-700 hover:bg-slate-700 disabled:pointer-events-none disabled:opacity-50"
-        >
-          <input
-            ref="fileInput"
-            type="file"
-            accept="image/*"
-            multiple
-            class="hidden"
-            :disabled="uploading"
-            @change="onFileChange"
-          />
-          {{ uploading ? 'Uploading…' : 'Choose files' }}
-        </label>
-        <p v-if="uploadMessage" class="max-w-xs text-right text-xs text-slate-400">{{ uploadMessage }}</p>
-      </div>
+  <div class="space-y-8">
+    <div
+      class="w-full space-y-4 rounded-3xl border border-stone-200/90 bg-white/85 p-6 shadow-soft ring-1 ring-stone-100 sm:p-8"
+    >
+      <h1 class="text-xl font-bold text-stone-800 sm:text-2xl">How to use this page</h1>
+      <p class="text-base leading-relaxed text-stone-600">
+        Anything you add here also appears in the <strong class="font-semibold text-stone-800">Slideshow</strong> (open it
+        from the menu at the top). The grid below shuffles each time you visit — that keeps things feeling fresh on the
+        wall or the TV.
+      </p>
+      <ol class="list-none space-y-3 text-base text-stone-700">
+        <li class="flex gap-3">
+          <span
+            class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-800"
+          >1</span>
+          <span>
+            <strong class="text-stone-900">Add photos</strong> — drag them onto the dashed box below, tap that box to
+            browse, or use <strong class="text-stone-900">Choose photos</strong>. You can also copy image files into the
+            <code class="rounded bg-stone-100 px-1.5 py-0.5 text-sm text-teal-900">data/</code> folder on the computer
+            running this app.
+          </span>
+        </li>
+        <li class="flex gap-3">
+          <span
+            class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-800"
+          >2</span>
+          <span>
+            <strong class="text-stone-900">Browse</strong> — scroll the thumbnails to see what’s in the collection.
+          </span>
+        </li>
+        <li class="flex gap-3">
+          <span
+            class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-100 text-sm font-bold text-teal-800"
+          >3</span>
+          <span>
+            <strong class="text-stone-900">Remove one</strong> — on any thumbnail, tap
+            <strong class="text-stone-900">Remove</strong>. A small window will ask you to double-check before it’s gone
+            for good.
+          </span>
+        </li>
+      </ol>
+    </div>
+
+    <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
+      <label
+        class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-teal-800 shadow-soft ring-1 ring-stone-200/80 transition hover:bg-teal-50 hover:ring-teal-200 disabled:pointer-events-none disabled:opacity-50 sm:w-auto"
+      >
+        <input
+          ref="fileInput"
+          type="file"
+          accept="image/*"
+          multiple
+          class="hidden"
+          :disabled="uploading"
+          @change="onFileChange"
+        />
+        {{ uploading ? 'Uploading…' : 'Choose photos' }}
+      </label>
+      <p v-if="uploadMessage" class="text-center text-sm text-stone-500 sm:text-right">{{ uploadMessage }}</p>
     </div>
 
     <div
-      class="group relative flex min-h-[220px] cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors"
+      class="group relative flex min-h-[240px] cursor-pointer flex-col items-center justify-center gap-4 rounded-3xl border-2 border-dashed px-6 py-12 text-center transition-all duration-200"
       :class="
         dropActive
-          ? 'border-sky-400 bg-sky-950/40 ring-2 ring-sky-500/40'
-          : 'border-slate-600 bg-slate-900/40 hover:border-slate-500 hover:bg-slate-900/70'
+          ? 'border-teal-400 bg-teal-50/90 shadow-soft-lg ring-2 ring-teal-200/60'
+          : 'border-stone-300/90 bg-white/60 shadow-soft hover:border-teal-300 hover:bg-amber-50/50'
       "
       role="button"
       tabindex="0"
@@ -166,11 +223,11 @@ async function confirmDelete(img: ListedImage) {
       @drop="onDrop"
     >
       <div
-        class="flex h-14 w-14 items-center justify-center rounded-full bg-slate-800 text-slate-300 ring-1 ring-slate-700 transition-colors group-hover:bg-slate-800/90 group-hover:text-sky-200"
-        :class="dropActive ? 'bg-sky-900/80 text-sky-200 ring-sky-600' : ''"
+        class="flex h-16 w-16 items-center justify-center rounded-full bg-teal-100 text-teal-700 ring-2 ring-teal-200/60 transition-transform duration-200 group-hover:scale-105"
+        :class="dropActive ? 'scale-105 bg-teal-200 text-teal-800' : ''"
         aria-hidden="true"
       >
-        <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+        <svg class="h-9 w-9" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
           <path
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -178,49 +235,103 @@ async function confirmDelete(img: ListedImage) {
           />
         </svg>
       </div>
-      <div class="space-y-1">
-        <p class="text-lg font-medium text-slate-100">Drop photos here</p>
-        <p class="max-w-md text-sm text-slate-400">
-          Drag one or many images from your computer, or click this area to browse. Works with the same formats as the
-          <code class="text-sky-300/80">data/</code> folder.
-        </p>
+      <div class="max-w-md space-y-2">
+        <p class="text-xl font-bold text-stone-800">Drop or tap here</p>
+        <p class="text-base leading-relaxed text-stone-600">One photo or many — same as step 1 above.</p>
       </div>
-      <p v-if="uploading" class="text-sm font-medium text-sky-300">Uploading…</p>
+      <p v-if="uploading" class="text-base font-semibold text-teal-700">Uploading your photos…</p>
     </div>
 
-    <p v-if="loading" class="text-slate-400">Loading…</p>
-    <p v-else-if="error" class="text-red-400">{{ error }}</p>
+    <p v-if="loading" class="text-lg text-stone-500">Loading your library…</p>
+    <p v-else-if="error" class="rounded-2xl bg-rose-50 px-4 py-3 text-rose-800 ring-1 ring-rose-200">{{ error }}</p>
     <template v-else>
-      <p v-if="images.length === 0" class="text-slate-400">
-        No images in the library yet. Drop files above, use Choose files, or copy images into the data folder.
+      <p v-if="images.length === 0" class="rounded-2xl bg-white/70 px-4 py-6 text-center text-lg text-stone-600 shadow-soft ring-1 ring-stone-200/80">
+        No photos yet. Drop some above, use <span class="font-semibold text-stone-800">Choose photos</span>, or add
+        files to the data folder.
       </p>
-      <ul
-        v-else
-        class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
-      >
+      <ul v-else class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         <li
           v-for="img in images"
           :key="img.filename"
-          class="overflow-hidden rounded-lg border border-slate-800 bg-slate-900 shadow-sm"
+          class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-soft ring-1 ring-stone-100"
         >
-          <div class="relative aspect-square bg-slate-950">
+          <div class="relative aspect-square bg-stone-100">
             <img :src="img.url" :alt="img.filename" class="h-full w-full object-cover" loading="lazy" />
             <div
-              class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"
+              class="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-900/35 via-transparent to-transparent"
               aria-hidden="true"
             />
             <button
               type="button"
-              class="absolute bottom-2 right-2 z-10 rounded-md bg-black/55 px-2.5 py-1 text-xs font-semibold text-red-200 shadow-lg ring-1 ring-white/15 backdrop-blur hover:bg-red-600/90 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="deleting === img.filename || Boolean(uploading)"
-              @click.stop="confirmDelete(img)"
+              class="absolute bottom-2.5 right-2.5 z-10 rounded-xl border border-rose-200/90 bg-white/95 px-3 py-1.5 text-xs font-bold text-rose-700 shadow-soft backdrop-blur-sm transition hover:bg-rose-50 hover:text-rose-800 disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="Boolean(uploading || removeCandidate || removeInProgress)"
+              @click.stop="askRemove(img)"
             >
-              {{ deleting === img.filename ? 'Deleting…' : 'Delete' }}
+              Remove
             </button>
           </div>
-          <p class="truncate px-2 py-1.5 text-xs text-slate-400" :title="img.filename">{{ img.filename }}</p>
+          <p class="truncate px-3 py-2.5 text-xs font-medium text-stone-500" :title="img.filename">{{ img.filename }}</p>
         </li>
       </ul>
     </template>
+
+    <Teleport to="body">
+      <div
+        v-if="removeCandidate"
+        class="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
+        role="presentation"
+      >
+        <button
+          type="button"
+          class="absolute inset-0 bg-stone-900/45 backdrop-blur-[2px] transition-opacity"
+          aria-label="Close"
+          @click="cancelRemove"
+        />
+        <div
+          ref="removeDialogPanel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="remove-dialog-title"
+          tabindex="-1"
+          class="relative z-10 w-full max-w-md rounded-3xl border border-stone-200/90 bg-white p-6 shadow-soft-lg ring-1 ring-stone-100 outline-none sm:p-8"
+          @keydown.escape.prevent="cancelRemove"
+        >
+          <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+            <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"
+              />
+            </svg>
+          </div>
+          <h2 id="remove-dialog-title" class="text-center text-xl font-bold text-stone-800 sm:text-2xl">
+            Remove this photo?
+          </h2>
+          <p class="mt-3 text-center text-base leading-relaxed text-stone-600">
+            <span class="break-all font-semibold text-stone-800">{{ removeCandidate.filename }}</span>
+            will be taken out of your library and the slideshow. This can’t be undone.
+          </p>
+          <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              class="rounded-2xl border border-stone-200 bg-white px-5 py-3 text-base font-semibold text-stone-700 shadow-sm transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="removeInProgress"
+              @click="cancelRemove"
+            >
+              Keep photo
+            </button>
+            <button
+              type="button"
+              class="rounded-2xl bg-rose-600 px-5 py-3 text-base font-bold text-white shadow-soft transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="removeInProgress"
+              @click="executeRemove"
+            >
+              {{ removeInProgress ? 'Removing…' : 'Yes, remove it' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

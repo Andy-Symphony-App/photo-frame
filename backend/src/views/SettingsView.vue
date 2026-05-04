@@ -11,9 +11,9 @@ const message = ref<string | null>(null)
 const error = ref<string | null>(null)
 
 const transitions: { value: TransitionStyle; label: string }[] = [
-  { value: 'fade', label: 'Crossfade' },
-  { value: 'slide', label: 'Slide' },
-  { value: 'none', label: 'None (instant)' },
+  { value: 'fade', label: 'Gentle crossfade' },
+  { value: 'slide', label: 'Soft slide' },
+  { value: 'none', label: 'No transition (instant)' },
 ]
 
 onMounted(async () => {
@@ -40,7 +40,7 @@ async function onSave() {
     form.photoIntervalSeconds = saved.photoIntervalSeconds
     form.transitionDurationMs = saved.transitionDurationMs
     form.transition = saved.transition
-    message.value = 'Saved.'
+    message.value = 'Saved — you’re all set!'
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Save failed'
   } finally {
@@ -50,55 +50,62 @@ async function onSave() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-lg space-y-6">
-    <div>
-      <h1 class="text-2xl font-semibold text-white">Slideshow settings</h1>
-      <p class="mt-1 text-sm text-slate-400">Used by the fullscreen slideshow (for example on the Raspberry Pi browser).</p>
+  <div class="mx-auto max-w-lg space-y-8">
+    <div class="space-y-2">
+      <h1 class="text-3xl font-bold text-stone-800">Slideshow</h1>
+      <p class="text-base leading-relaxed text-stone-600">
+        These options control the fullscreen slideshow — handy when you’re using a Raspberry Pi or a big screen in the
+        living room.
+      </p>
     </div>
 
-    <p v-if="loading" class="text-slate-400">Loading…</p>
-    <form v-else class="space-y-5 rounded-xl border border-slate-800 bg-slate-900/50 p-6" @submit.prevent="onSave">
+    <p v-if="loading" class="text-lg text-stone-500">Loading settings…</p>
+    <form
+      v-else
+      class="space-y-6 rounded-3xl border border-stone-200/90 bg-white/80 p-8 shadow-soft-lg ring-1 ring-stone-100"
+      @submit.prevent="onSave"
+    >
       <div>
-        <label class="block text-sm font-medium text-slate-300">Photo display time (seconds)</label>
+        <label class="block text-sm font-bold text-stone-700">How long each photo stays (seconds)</label>
         <input
           v-model.number="form.photoIntervalSeconds"
           type="number"
           min="1"
           max="3600"
-          class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+          class="mt-2 w-full rounded-2xl border border-stone-200 bg-stone-50/80 px-4 py-3 text-lg text-stone-800 shadow-inner outline-none ring-0 transition focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-100"
         />
       </div>
       <div>
-        <label class="block text-sm font-medium text-slate-300">Transition style</label>
+        <label class="block text-sm font-bold text-stone-700">Between photos, show…</label>
         <select
           v-model="form.transition"
-          class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+          class="mt-2 w-full rounded-2xl border border-stone-200 bg-stone-50/80 px-4 py-3 text-lg text-stone-800 shadow-inner outline-none transition focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-100"
         >
           <option v-for="t in transitions" :key="t.value" :value="t.value">{{ t.label }}</option>
         </select>
       </div>
       <div>
-        <label class="block text-sm font-medium text-slate-300">Transition duration (ms)</label>
+        <label class="block text-sm font-bold text-stone-700">Transition length (milliseconds)</label>
         <input
           v-model.number="form.transitionDurationMs"
           type="number"
           min="0"
           max="10000"
           step="50"
-          class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+          class="mt-2 w-full rounded-2xl border border-stone-200 bg-stone-50/80 px-4 py-3 text-lg text-stone-800 shadow-inner outline-none transition focus:border-teal-400 focus:bg-white focus:ring-4 focus:ring-teal-100"
         />
-        <p class="mt-1 text-xs text-slate-500">Ignored when transition is “None”.</p>
+        <p class="mt-2 text-sm text-stone-500">Not used when you pick “No transition”.</p>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-4 pt-1">
         <button
           type="submit"
-          class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+          class="rounded-2xl bg-teal-600 px-6 py-3 text-base font-bold text-white shadow-soft transition hover:bg-teal-500 hover:shadow-soft-lg disabled:opacity-50"
           :disabled="saving"
         >
-          {{ saving ? 'Saving…' : 'Save' }}
+          {{ saving ? 'Saving…' : 'Save settings' }}
         </button>
-        <span v-if="message" class="text-sm text-emerald-400">{{ message }}</span>
-        <span v-if="error" class="text-sm text-red-400">{{ error }}</span>
+        <span v-if="message" class="text-base font-semibold text-teal-800">{{ message }}</span>
+        <span v-if="error" class="text-base font-medium text-rose-700">{{ error }}</span>
       </div>
     </form>
   </div>
