@@ -4,6 +4,8 @@ import type { ListedImage } from '../api'
 import { fetchImages, fetchSettings } from '../api'
 import type { FrameSettings } from '../lib/frameSettings'
 import { defaultFrameSettings } from '../lib/frameSettings'
+import { reconcileSlideshowImages } from '../lib/reconcileSlideshowImages'
+import { subscribeLibraryChanges } from '../lib/libraryRefreshChannel'
 
 const images = ref<ListedImage[]>([])
 const settings = ref<FrameSettings>({ ...defaultFrameSettings })
@@ -11,7 +13,12 @@ const index = ref(0)
 const loadError = ref<string | null>(null)
 const loading = ref(true)
 
+/** Refetch library so uploads / filesystem drops appear without reloading the page. */
+const IMAGE_POLL_MS = 30_000
+
 let timer: ReturnType<typeof setInterval> | null = null
+let pollTimer: ReturnType<typeof setInterval> | null = null
+let unsubscribeLibraryChannel: (() => void) | null = null
 
 const current = computed(() => {
   if (images.value.length === 0) return null
@@ -58,8 +65,54 @@ async function bootstrap() {
   }
 }
 
+async function refreshLibraryFromServer() {
+  try {
+    const imgs = await fetchImages()
+    const prev = images.value
+    const prevIdx = index.value
+    const { images: next, nextIndex } = reconcileSlideshowImages(prev, prevIdx, imgs)
+    images.value = next
+    index.value = nextIndex
+  } catch {
+    /* keep showing the last good list */
+  }
+}
+
+async function refreshSettingsFromServer() {
+  try {
+    settings.value = await fetchSettings()
+  } catch {
+    /* unchanged */
+  }
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState !== 'visible') return
+  void refreshLibraryFromServer()
+  void refreshSettingsFromServer()
+}
+
+function clearPollTimer() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+function armPollTimer() {
+  clearPollTimer()
+  pollTimer = setInterval(() => {
+    void refreshLibraryFromServer()
+  }, IMAGE_POLL_MS)
+}
+
 onMounted(() => {
   void bootstrap()
+  armPollTimer()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  unsubscribeLibraryChannel = subscribeLibraryChanges(() => {
+    void refreshLibraryFromServer()
+  })
 })
 
 watch(
@@ -72,6 +125,10 @@ watch(
 
 onUnmounted(() => {
   clearTimer()
+  clearPollTimer()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  unsubscribeLibraryChannel?.()
+  unsubscribeLibraryChannel = null
 })
 </script>
 

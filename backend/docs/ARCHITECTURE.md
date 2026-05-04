@@ -34,6 +34,6 @@ Copy **`backend/.env.example`** to **`backend/.env`** on your Mac or Raspberry P
 
 ## Vue routes
 
-- `/` — library grid and upload.
+- `/` — library grid and upload. The grid **refetches** the image list every 30 seconds and when the tab becomes visible again, so photos added on disk or from another browser session appear without a manual reload.
 - `/settings` — transition style, transition duration, photo interval.
-- `/slideshow` — fullscreen sequence for the Raspberry Pi browser (no app chrome).
+- `/slideshow` — fullscreen sequence for the Raspberry Pi browser (no app chrome). Uses the same **30s poll** and **visibility refetch** for the library list so new uploads are picked up while the frame runs; the current photo is preserved when possible even though each `GET /api/images` response is shuffled. After a successful **`uploadImage` / `deleteImage`** in another same-origin tab, a **`BroadcastChannel`** ping triggers an immediate library refetch on the slideshow (debounced so multi-file uploads coalesce to one refetch).

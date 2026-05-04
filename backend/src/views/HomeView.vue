@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import type { ListedImage } from '../api'
 import { deleteImage, fetchImages, uploadImage } from '../api'
 
@@ -14,6 +14,9 @@ const deleting = ref<string | null>(null)
 const removeCandidate = ref<ListedImage | null>(null)
 const removeInProgress = ref(false)
 const removeDialogPanel = useTemplateRef<HTMLElement>('removeDialogPanel')
+
+const LIBRARY_POLL_MS = 30_000
+let pollTimer: ReturnType<typeof setInterval> | null = null
 
 watch(removeCandidate, async (img) => {
   if (!img) return
@@ -38,7 +41,38 @@ async function load() {
   }
 }
 
-onMounted(load)
+async function refreshLibrarySilently() {
+  try {
+    images.value = await fetchImages()
+  } catch {
+    /* keep last list */
+  }
+}
+
+function clearPollTimer() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState !== 'visible') return
+  void refreshLibrarySilently()
+}
+
+onMounted(() => {
+  void load()
+  pollTimer = setInterval(() => {
+    void refreshLibrarySilently()
+  }, LIBRARY_POLL_MS)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onUnmounted(() => {
+  clearPollTimer()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 
 async function uploadFiles(files: File[]) {
   const list = files.filter(isLikelyImageFile)

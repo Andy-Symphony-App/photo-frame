@@ -1,4 +1,5 @@
 import type { FrameSettings } from './lib/frameSettings'
+import { notifyLibraryChanged } from './lib/libraryRefreshChannel'
 
 export interface ListedImage {
   filename: string
@@ -39,6 +40,7 @@ export async function uploadImage(file: File): Promise<ListedImage> {
     throw new Error(err.error ?? 'Upload failed')
   }
   const data = (await res.json()) as { image: ListedImage }
+  notifyLibraryChanged()
   return data.image
 }
 
@@ -56,4 +58,5 @@ export async function deleteImage(filename: string): Promise<void> {
     const err = (await res.json().catch(() => ({}))) as { error?: string }
     throw new Error(err.error ?? 'Delete failed')
   }
+  notifyLibraryChanged()
 }
