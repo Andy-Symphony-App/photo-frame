@@ -6,6 +6,7 @@ import type { FrameSettings } from '../lib/frameSettings'
 import { defaultFrameSettings } from '../lib/frameSettings'
 import { reconcileSlideshowImages } from '../lib/reconcileSlideshowImages'
 import { subscribeLibraryChanges } from '../lib/libraryRefreshChannel'
+import { shuffleSlideshowDeck } from '../lib/shuffleSlideshowDeck'
 
 const images = ref<ListedImage[]>([])
 const settings = ref<FrameSettings>({ ...defaultFrameSettings })
@@ -46,7 +47,13 @@ function armTimer() {
   const sec = settings.value.photoIntervalSeconds
   timer = setInterval(() => {
     if (images.value.length === 0) return
-    index.value = (index.value + 1) % images.value.length
+    const n = images.value.length
+    const leaving = images.value[index.value % n]!.filename
+    const nextIdx = (index.value + 1) % n
+    if (nextIdx === 0 && n > 1) {
+      images.value = shuffleSlideshowDeck(images.value, leaving)
+    }
+    index.value = nextIdx
   }, Math.max(1, sec) * 1000)
 }
 
@@ -57,7 +64,7 @@ async function bootstrap() {
     const [imgs, s] = await Promise.all([fetchImages(), fetchSettings()])
     images.value = imgs
     settings.value = s
-    index.value = 0
+    index.value = imgs.length > 0 ? Math.floor(Math.random() * imgs.length) : 0
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : 'Could not start slideshow'
   } finally {
@@ -150,6 +157,12 @@ onUnmounted(() => {
           class="absolute inset-0 h-full w-full object-contain"
         />
       </Transition>
+      <p
+        class="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-stone-950/50 px-3 py-1 text-xs font-medium text-stone-300 backdrop-blur-sm sm:bottom-4 sm:left-auto sm:right-4 sm:translate-x-0"
+        aria-live="polite"
+      >
+        {{ images.length }} {{ images.length === 1 ? 'photo' : 'photos' }}
+      </p>
     </div>
   </div>
 </template>

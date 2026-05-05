@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import type { ListedImage } from '../api'
-import { deleteImage, fetchImages, uploadImage } from '../api'
+import { deleteImage, fetchImages, rotateImage, uploadImage } from '../api'
 
 const images = ref<ListedImage[]>([])
 const loading = ref(true)
@@ -17,6 +17,15 @@ const removeDialogPanel = useTemplateRef<HTMLElement>('removeDialogPanel')
 
 const LIBRARY_POLL_MS = 30_000
 let pollTimer: ReturnType<typeof setInterval> | null = null
+
+/** Bust browser cache for `/data/...` after an in-place rotate. */
+const imageBust = reactive<Record<string, number>>({})
+const rotating = ref<string | null>(null)
+
+function photoSrc(img: ListedImage): string {
+  const b = imageBust[img.filename]
+  return b ? `${img.url}${img.url.includes('?') ? '&' : '?'}v=${b}` : img.url
+}
 
 watch(removeCandidate, async (img) => {
   if (!img) return
@@ -146,8 +155,23 @@ function openFilePicker() {
   fileInput.value?.click()
 }
 
+async function rotatePhoto(img: ListedImage, direction: 'cw' | 'ccw') {
+  if (uploading.value || removeCandidate.value || rotating.value || removeInProgress.value) return
+  rotating.value = img.filename
+  uploadMessage.value = null
+  try {
+    await rotateImage(img.filename, direction)
+    imageBust[img.filename] = Date.now()
+    uploadMessage.value = 'Photo rotated.'
+  } catch (e) {
+    uploadMessage.value = e instanceof Error ? e.message : 'Could not rotate photo'
+  } finally {
+    rotating.value = null
+  }
+}
+
 function askRemove(img: ListedImage) {
-  if (uploading.value || removeInProgress.value) return
+  if (uploading.value || removeInProgress.value || rotating.value) return
   removeCandidate.value = img
 }
 
@@ -221,22 +245,32 @@ async function executeRemove() {
       </ol>
     </div>
 
-    <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
-      <label
-        class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-teal-800 shadow-soft ring-1 ring-stone-200/80 transition hover:bg-teal-50 hover:ring-teal-200 disabled:pointer-events-none disabled:opacity-50 sm:w-auto"
+    <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <a
+        v-if="!loading && !error && images.length > 0"
+        class="inline-flex w-full items-center justify-center rounded-2xl border border-stone-200 bg-white px-5 py-3 text-center text-sm font-semibold text-stone-700 shadow-soft ring-1 ring-stone-200/80 transition hover:bg-stone-50 hover:text-stone-900 sm:w-auto"
+        href="/api/images/export.zip"
+        download="photo-frame-library.zip"
       >
-        <input
-          ref="fileInput"
-          type="file"
-          accept="image/*"
-          multiple
-          class="hidden"
-          :disabled="uploading"
-          @change="onFileChange"
-        />
-        {{ uploading ? 'Uploading…' : 'Choose photos' }}
-      </label>
-      <p v-if="uploadMessage" class="text-center text-sm text-stone-500 sm:text-right">{{ uploadMessage }}</p>
+        Download all (ZIP)
+      </a>
+      <div class="flex flex-col items-stretch gap-2 sm:ml-auto sm:flex-row sm:items-center sm:justify-end">
+        <label
+          class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-teal-800 shadow-soft ring-1 ring-stone-200/80 transition hover:bg-teal-50 hover:ring-teal-200 disabled:pointer-events-none disabled:opacity-50 sm:w-auto"
+        >
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/*"
+            multiple
+            class="hidden"
+            :disabled="uploading"
+            @change="onFileChange"
+          />
+          {{ uploading ? 'Uploading…' : 'Choose photos' }}
+        </label>
+        <p v-if="uploadMessage" class="text-center text-sm text-stone-500 sm:text-right">{{ uploadMessage }}</p>
+      </div>
     </div>
 
     <div
@@ -283,22 +317,48 @@ async function executeRemove() {
         No photos yet. Drop some above, use <span class="font-semibold text-stone-800">Choose photos</span>, or add
         files to the data folder.
       </p>
-      <ul v-else class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+      <template v-else>
+        <p class="mb-4 text-center text-sm font-medium text-stone-500 sm:text-left" aria-live="polite">
+          {{ images.length }} {{ images.length === 1 ? 'photo' : 'photos' }} in your library
+        </p>
+        <ul class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
         <li
           v-for="img in images"
           :key="img.filename"
           class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-soft ring-1 ring-stone-100"
         >
           <div class="relative aspect-square bg-stone-100">
-            <img :src="img.url" :alt="img.filename" class="h-full w-full object-cover" loading="lazy" />
+            <img :src="photoSrc(img)" :alt="img.filename" class="h-full w-full object-cover" loading="lazy" />
             <div
               class="pointer-events-none absolute inset-0 bg-gradient-to-t from-stone-900/35 via-transparent to-transparent"
               aria-hidden="true"
             />
+            <div class="absolute bottom-2.5 left-2.5 z-10 flex gap-1">
+              <button
+                type="button"
+                class="rounded-lg border border-stone-200/90 bg-white/95 px-2 py-1 text-sm font-bold text-stone-700 shadow-soft backdrop-blur-sm transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Rotate 90° counter-clockwise"
+                aria-label="Rotate 90 degrees counter-clockwise"
+                :disabled="Boolean(uploading || removeCandidate || removeInProgress || rotating)"
+                @click.stop="rotatePhoto(img, 'ccw')"
+              >
+                ↺
+              </button>
+              <button
+                type="button"
+                class="rounded-lg border border-stone-200/90 bg-white/95 px-2 py-1 text-sm font-bold text-stone-700 shadow-soft backdrop-blur-sm transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+                title="Rotate 90° clockwise"
+                aria-label="Rotate 90 degrees clockwise"
+                :disabled="Boolean(uploading || removeCandidate || removeInProgress || rotating)"
+                @click.stop="rotatePhoto(img, 'cw')"
+              >
+                ↻
+              </button>
+            </div>
             <button
               type="button"
               class="absolute bottom-2.5 right-2.5 z-10 rounded-xl border border-rose-200/90 bg-white/95 px-3 py-1.5 text-xs font-bold text-rose-700 shadow-soft backdrop-blur-sm transition hover:bg-rose-50 hover:text-rose-800 disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="Boolean(uploading || removeCandidate || removeInProgress)"
+              :disabled="Boolean(uploading || removeCandidate || removeInProgress || rotating)"
               @click.stop="askRemove(img)"
             >
               Remove
@@ -306,7 +366,8 @@ async function executeRemove() {
           </div>
           <p class="truncate px-3 py-2.5 text-xs font-medium text-stone-500" :title="img.filename">{{ img.filename }}</p>
         </li>
-      </ul>
+        </ul>
+      </template>
     </template>
 
     <Teleport to="body">

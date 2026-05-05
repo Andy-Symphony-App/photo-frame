@@ -1,3 +1,4 @@
+import archiver from 'archiver'
 import cors from 'cors'
 import express from 'express'
 import multer from 'multer'
@@ -9,6 +10,7 @@ import { shuffleArray } from '../lib/shuffle.js'
 import { deleteImageFile } from './deleteImage.js'
 import { listImagesInDataDir, safeDataFilename } from './listImages.js'
 import { readSettings, writeSettings } from './settingsStore.js'
+import { rotateImageFile } from './rotateImageFile.js'
 
 export interface CreateAppOptions {
   dataDir?: string
@@ -30,7 +32,8 @@ export function createApp(options: CreateAppOptions = {}) {
     express.static(dataDir, {
       fallthrough: false,
       setHeaders(res) {
-        res.setHeader('Cache-Control', 'public, max-age=3600')
+        // Short TTL + revalidation so in-place edits (rotate) show up without stale browser cache.
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
       },
     }),
   )
@@ -45,6 +48,64 @@ export function createApp(options: CreateAppOptions = {}) {
       const images = shuffleArray(await listImagesInDataDir(dataDir))
       res.json({ images })
     } catch (e) {
+      next(e)
+    }
+  })
+
+  app.get('/api/images/export.zip', async (_req, res, next) => {
+    try {
+      await mkdir(dataDir, { recursive: true })
+      const files = await listImagesInDataDir(dataDir)
+      res.setHeader('Content-Type', 'application/zip')
+      res.setHeader('Content-Disposition', 'attachment; filename="photo-frame-library.zip"')
+      const archive = archiver('zip', { zlib: { level: 6 } })
+      archive.on('error', (err: Error) => {
+        next(err)
+      })
+      archive.pipe(res)
+      for (const row of files) {
+        archive.file(join(dataDir, row.filename), { name: row.filename })
+      }
+      await archive.finalize()
+    } catch (e) {
+      next(e)
+    }
+  })
+
+  app.post('/api/images/:filename/rotate', async (req, res, next) => {
+    try {
+      const param = req.params.filename ?? ''
+      const body = req.body as { direction?: unknown }
+      const d = body?.direction
+      const cw = d === 'cw' || d === 'clockwise'
+      const ccw = d === 'ccw' || d === 'counterclockwise'
+      if ((!cw && !ccw) || (cw && ccw)) {
+        res.status(400).json({ error: 'JSON body must set direction to "cw" or "ccw"' })
+        return
+      }
+      const result = await rotateImageFile(dataDir, param, cw)
+      if (result.status === 'not_found') {
+        res.status(404).json({ error: 'Not found' })
+        return
+      }
+      if (result.status === 'unsupported') {
+        res.status(415).json({
+          error:
+            'Could not rotate this file (unsupported or corrupted). Try opening it in Photos, exporting as JPEG or PNG, and uploading again.',
+        })
+        return
+      }
+      const safe = result.safeName
+      res.json({
+        ok: true,
+        image: { filename: safe, url: `/data/${encodeURIComponent(safe)}` },
+      })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : ''
+      if (msg === 'Invalid filename' || msg === 'Invalid path') {
+        res.status(400).json({ error: msg })
+        return
+      }
       next(e)
     }
   })

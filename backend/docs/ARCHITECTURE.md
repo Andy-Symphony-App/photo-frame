@@ -28,12 +28,14 @@ Copy **`backend/.env.example`** to **`backend/.env`** on your Mac or Raspberry P
 
 - `GET /api/health` — liveness.
 - `GET /api/images` — JSON list of `{ filename, url }` for slideshow and library. Order is **random on every request** (Fisher–Yates shuffle) so the grid and slideshow see a fresh order each load.
+- `GET /api/images/export.zip` — Streams a ZIP of every image in the library (same extensions as the folder listing). Empty library yields an empty ZIP.
+- `POST /api/images/:filename/rotate` — JSON body `{ "direction": "cw" | "ccw" }` (aliases `clockwise` / `counterclockwise`). Rotates the file **in place** on disk (JPEG/PNG/WebP and other formats **sharp** supports; **SVG** returns **415**). Responds **200** with `{ ok, image: { filename, url } }`, **404** if missing, **400** if the name is invalid.
 - `DELETE /api/images/:filename` — Remove one file from the data directory (`filename` is URL-encoded). Responds **204** on success, **404** if the file is not there, **400** for invalid or non-image names.
 - `POST /api/upload` — multipart field **`file`**; saves into the data directory using the original filename (sanitized).
 - `GET /api/settings` / `PUT /api/settings` — JSON body matches `FrameSettings` in `src/lib/frameSettings.ts`.
 
 ## Vue routes
 
-- `/` — library grid and upload. The grid **refetches** the image list every 30 seconds and when the tab becomes visible again, so photos added on disk or from another browser session appear without a manual reload.
+- `/` — library grid and upload (per-photo **rotate** controls, **Download all (ZIP)**). The grid **refetches** the image list every 30 seconds and when the tab becomes visible again, so photos added on disk or from another browser session appear without a manual reload.
 - `/settings` — transition style, transition duration, photo interval.
-- `/slideshow` — fullscreen sequence for the Raspberry Pi browser (no app chrome). Uses the same **30s poll** and **visibility refetch** for the library list so new uploads are picked up while the frame runs; the current photo is preserved when possible even though each `GET /api/images` response is shuffled. After a successful **`uploadImage` / `deleteImage`** in another same-origin tab, a **`BroadcastChannel`** ping triggers an immediate library refetch on the slideshow (debounced so multi-file uploads coalesce to one refetch).
+- `/slideshow` — fullscreen sequence for the Raspberry Pi browser (no app chrome). Uses the same **30s poll** and **visibility refetch** for the library list so new uploads are picked up while the frame runs; the current photo is preserved when possible even though each `GET /api/images` response is shuffled. After a successful **`uploadImage` / `deleteImage`** in another same-origin tab, a **`BroadcastChannel`** ping triggers an immediate library refetch on the slideshow (debounced so multi-file uploads coalesce to one refetch). The client **advances in list order** but **reshuffles the whole deck after each full pass** (and picks a random starting slide on load) so the sequence does not repeat the same permutation every cycle.

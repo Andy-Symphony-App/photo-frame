@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import request from 'supertest'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { createApp } from './createApp.js'
 
@@ -76,5 +77,48 @@ describe('createApp', () => {
     const app = await setup()
     const del = await request(app).delete('/api/images/not-an-image.txt')
     expect(del.status).toBe(400)
+  })
+
+  it('exports library as zip', async () => {
+    const app = await setup()
+    const res = await request(app).get('/api/images/export.zip').responseType('arraybuffer')
+    expect(res.status).toBe(200)
+    expect(String(res.headers['content-type'] ?? '')).toMatch(/zip/)
+    const buf = Buffer.from(res.body as ArrayBuffer)
+    expect(buf.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+  })
+
+  it('rotates a jpeg in place', async () => {
+    const app = await setup()
+    await sharp({
+      create: { width: 40, height: 10, channels: 3, background: { r: 10, g: 20, b: 200 } },
+    })
+      .jpeg()
+      .toFile(join(dataDir, 'wide.jpg'))
+    const metaBefore = await sharp(join(dataDir, 'wide.jpg')).metadata()
+    expect(metaBefore.width).toBe(40)
+    expect(metaBefore.height).toBe(10)
+    const r = await request(app).post('/api/images/wide.jpg/rotate').send({ direction: 'cw' })
+    expect(r.status).toBe(200)
+    expect(r.body.image.filename).toBe('wide.jpg')
+    const metaAfter = await sharp(join(dataDir, 'wide.jpg')).metadata()
+    expect(metaAfter.width).toBe(10)
+    expect(metaAfter.height).toBe(40)
+  })
+
+  it('returns 400 when rotate direction is missing', async () => {
+    const app = await setup()
+    await sharp({ create: { width: 4, height: 4, channels: 3, background: 'red' } })
+      .jpeg()
+      .toFile(join(dataDir, 'tiny.jpg'))
+    const r = await request(app).post('/api/images/tiny.jpg/rotate').send({})
+    expect(r.status).toBe(400)
+  })
+
+  it('returns 415 when rotating svg', async () => {
+    const app = await setup()
+    await writeFile(join(dataDir, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+    const r = await request(app).post('/api/images/icon.svg/rotate').send({ direction: 'cw' })
+    expect(r.status).toBe(415)
   })
 })
