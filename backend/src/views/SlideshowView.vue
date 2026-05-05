@@ -6,6 +6,7 @@ import type { FrameSettings } from '../lib/frameSettings'
 import { defaultFrameSettings } from '../lib/frameSettings'
 import { reconcileSlideshowImages } from '../lib/reconcileSlideshowImages'
 import { subscribeLibraryChanges } from '../lib/libraryRefreshChannel'
+import { subscribeSettingsChanges } from '../lib/settingsRefreshChannel'
 import { shuffleSlideshowDeck } from '../lib/shuffleSlideshowDeck'
 
 const images = ref<ListedImage[]>([])
@@ -20,6 +21,7 @@ const IMAGE_POLL_MS = 30_000
 let timer: ReturnType<typeof setInterval> | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let unsubscribeLibraryChannel: (() => void) | null = null
+let unsubscribeSettingsChannel: (() => void) | null = null
 
 const current = computed(() => {
   if (images.value.length === 0) return null
@@ -110,6 +112,7 @@ function armPollTimer() {
   clearPollTimer()
   pollTimer = setInterval(() => {
     void refreshLibraryFromServer()
+    void refreshSettingsFromServer()
   }, IMAGE_POLL_MS)
 }
 
@@ -119,6 +122,9 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   unsubscribeLibraryChannel = subscribeLibraryChanges(() => {
     void refreshLibraryFromServer()
+  })
+  unsubscribeSettingsChannel = subscribeSettingsChanges(() => {
+    void refreshSettingsFromServer()
   })
 })
 
@@ -136,6 +142,8 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   unsubscribeLibraryChannel?.()
   unsubscribeLibraryChannel = null
+  unsubscribeSettingsChannel?.()
+  unsubscribeSettingsChannel = null
 })
 </script>
 

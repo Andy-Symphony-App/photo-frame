@@ -1,5 +1,6 @@
 import type { FrameSettings } from './lib/frameSettings'
 import { notifyLibraryChanged } from './lib/libraryRefreshChannel'
+import { notifySettingsChanged } from './lib/settingsRefreshChannel'
 
 export interface ListedImage {
   filename: string
@@ -28,6 +29,7 @@ export async function saveSettings(settings: FrameSettings): Promise<FrameSettin
   })
   if (!res.ok) throw new Error('Failed to save settings')
   const data = (await res.json()) as { settings: FrameSettings }
+  notifySettingsChanged()
   return data.settings
 }
 
